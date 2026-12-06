@@ -372,8 +372,8 @@ def test_screen_reader_overlay_captures_and_reads(qapp, monkeypatch):
     )
     monkeypatch.setattr(
         overlay_module,
-        "recognize_image",
-        lambda path: OcrResult("What is 2 + 2?\nA. 3\nB. 4", 3, 0.9),
+        "recognize_array",
+        lambda image: OcrResult("What is 2 + 2?\nA. 3\nB. 4", 3, 0.9),
     )
 
     overlay = overlay_module.ScreenReaderOverlay()

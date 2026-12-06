@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "QuizAI"
-APP_VERSION = "1.9.1"
+APP_VERSION = "1.9.2"
 ORGANISATION = "QuizAI"
 
 DEFAULT_MODEL = "gpt-4o-mini"

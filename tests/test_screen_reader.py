@@ -44,6 +44,11 @@ def test_option_lines_do_not_start_a_question_block():
     assert detect_question(text) == text
 
 
+def test_options_without_spaces_are_still_grouped_with_the_question():
+    text = "Which one is correct?\nA.Paris\nB.Rome\nC.Madrid"
+    assert detect_question(text) == text
+
+
 def test_stops_before_the_next_question():
     text = "What is 2 + 2?\nA. 3\nB. 4\n2. What is 3 + 3?\nA. 5\nB. 6"
     result = detect_question(text)

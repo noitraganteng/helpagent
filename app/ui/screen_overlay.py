@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import os
-import tempfile
-from pathlib import Path
-
+import numpy as np
 from PySide6.QtCore import (
     QEasingCurve,
     QPropertyAnimation,
@@ -14,7 +11,15 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPixmap, QTextCursor
+from PySide6.QtGui import (
+    QColor,
+    QGuiApplication,
+    QImage,
+    QPainter,
+    QPen,
+    QPixmap,
+    QTextCursor,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -29,7 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.core.screen_reader import OcrResult, detect_question, recognize_image
+from app.core.screen_reader import OcrResult, detect_question, recognize_array
 from app.ui.chat_widgets import MARKDOWN_CSS
 from app.ui.screen_capture import capture_screen_region
 from app.ui.theme import COLORS, app_icon
@@ -331,23 +336,23 @@ class ScreenReaderOverlay(QWidget):
         self._start_ocr(pixmap)
 
     @staticmethod
-    def _run_ocr(path: str) -> OcrResult:
-        try:
-            return recognize_image(path)
-        finally:
-            Path(path).unlink(missing_ok=True)
+    def _run_ocr(image) -> OcrResult:
+        return recognize_array(image)
 
     def _start_ocr(self, pixmap: QPixmap) -> None:
-        descriptor, path = tempfile.mkstemp(prefix="quizai-screen-", suffix=".png")
-        os.close(descriptor)
-        if not pixmap.save(path, "PNG"):
-            Path(path).unlink(missing_ok=True)
+        image = pixmap.toImage().convertToFormat(QImage.Format.Format_RGB888)
+        width, height = image.width(), image.height()
+        if width <= 0 or height <= 0:
             self._set_status("The screen image could not be prepared for reading.", "error")
             return
+        stride = image.bytesPerLine()
+        raw = np.frombuffer(image.constBits(), dtype=np.uint8, count=stride * height)
+        rgb = raw.reshape(height, stride)[:, : width * 3].reshape(height, width, 3)
+        bgr = np.ascontiguousarray(rgb[:, :, ::-1])
 
         self._set_busy(True)
         self._set_status("Reading the screen…", "muted")
-        self._task = Task(lambda: self._run_ocr(path), self)
+        self._task = Task(lambda: self._run_ocr(bgr), self)
         self._task.succeeded.connect(self._on_ocr_ready)
         self._task.failed.connect(self._on_ocr_failed)
         self._task.finished.connect(self._on_ocr_finished)

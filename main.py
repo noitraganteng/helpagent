@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
+import time
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
@@ -11,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from app.core.config import APP_NAME, APP_VERSION, ORGANISATION
 from app.core.context import AppContext
+from app.core.screen_reader import warm_engine
 from app.ui.main_window import MainWindow
 from app.ui.theme import apply_theme
 
@@ -61,6 +64,12 @@ def main() -> int:
 
     window = MainWindow(ctx)
     window.show()
+
+    def preload_ocr() -> None:
+        time.sleep(1.0)
+        warm_engine()
+
+    threading.Thread(target=preload_ocr, name="quizai-ocr-preload", daemon=True).start()
     return app.exec()
 
 
