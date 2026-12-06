@@ -14,7 +14,7 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPixmap, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -94,10 +94,12 @@ class ScreenReaderOverlay(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowFlags(
-            Qt.WindowType.Window
+            Qt.WindowType.Tool
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowDoesNotAcceptFocus
         )
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setObjectName("screenOverlay")
         self.setWindowTitle("Screen reader")
@@ -117,6 +119,7 @@ class ScreenReaderOverlay(QWidget):
         self._drag_offset = None
         self._expanded_size = QSize(self.EXPANDED_SIZE)
         self._show_animation = None
+        self._focus_transition = False
 
         self._answer_timer = QTimer(self)
         self._answer_timer.setSingleShot(True)
@@ -191,8 +194,9 @@ class ScreenReaderOverlay(QWidget):
 
         self.editor = QPlainTextEdit()
         self.editor.setObjectName("overlayEditor")
+        self.editor.setReadOnly(True)
         self.editor.setPlaceholderText(
-            "The recognized question appears here. You can edit it before sending."
+            "The recognized question appears here. Press Edit text to make changes."
         )
         self.editor.setMinimumHeight(96)
         self.editor.textChanged.connect(self._update_buttons)
@@ -215,6 +219,14 @@ class ScreenReaderOverlay(QWidget):
         self.copy_button.setEnabled(False)
         self.copy_button.clicked.connect(self._copy)
         actions.addWidget(self.copy_button)
+        self.edit_button = QPushButton("Edit text")
+        self.edit_button.setObjectName("quietButton")
+        self.edit_button.setToolTip(
+            "Take keyboard focus to correct the recognized text. "
+            "This switches focus away from the game."
+        )
+        self.edit_button.clicked.connect(self._begin_edit)
+        actions.addWidget(self.edit_button)
         actions.addStretch(1)
         self.send_button = QPushButton("Send to chat")
         self.send_button.setObjectName("primaryButton")
@@ -275,7 +287,6 @@ class ScreenReaderOverlay(QWidget):
         was_visible = self.isVisible()
         self.show()
         self.raise_()
-        self.activateWindow()
         if not was_visible:
             self.setWindowOpacity(0.0)
             animation = QPropertyAnimation(self, b"windowOpacity", self)
@@ -308,7 +319,6 @@ class ScreenReaderOverlay(QWidget):
         finally:
             self.show()
             self.raise_()
-            self.activateWindow()
 
         if error:
             self._set_status(error, "error")
@@ -449,6 +459,38 @@ class ScreenReaderOverlay(QWidget):
             return
         QApplication.clipboard().setText(text)
         self._set_status("Copied to the clipboard.", "info")
+
+    def _begin_edit(self) -> None:
+        if not self.editor.isReadOnly():
+            return
+        self._focus_transition = True
+        try:
+            self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+            self.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus, False)
+            self.show()
+            self.raise_()
+            self.activateWindow()
+        finally:
+            self._focus_transition = False
+        self.editor.setReadOnly(False)
+        self.editor.setFocus()
+        self.editor.moveCursor(QTextCursor.MoveOperation.End)
+        self.edit_button.setText("Editing")
+        self.edit_button.setEnabled(False)
+
+    def _lock_focus(self) -> None:
+        if not self.editor.isReadOnly():
+            self.editor.setReadOnly(True)
+            self.edit_button.setText("Edit text")
+            self.edit_button.setEnabled(True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        if not (self.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus):
+            self.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus, True)
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().hideEvent(event)
+        if not self._focus_transition:
+            self._lock_focus()
 
     def _send(self) -> None:
         if self._busy or self._answering:

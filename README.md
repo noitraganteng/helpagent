@@ -101,13 +101,17 @@ and model, and leave the key empty if the endpoint allows unauthenticated reques
   (right-click for the same actions).
 - **Read the screen** — click **Screen** (or `Ctrl+Shift+S`) to open a floating, always-on-top
   reader. Press **Capture** and drag a rectangle over the question. The reader hides itself while
-  you select a region and returns afterwards. The recognized
+  you select a region and returns afterwards. The reader and region selector are non-activating
+  tool windows: they stay above other apps without stealing focus or appearing in Alt+Tab.
+  Right-click cancels a region selection. The recognized
   question is sent to the current chat automatically, and the answer streams into the **Answer**
   area below the question. Press **Stop** while it is answering to keep a partial reply. The reader stays
   open for the next question. If a reply is still streaming, no API key is set, or attachments
   are pending, the text stays in the reader with a status explaining why; clear the blocker, then
   press **Send to chat**. **Copy** copies the question or answer; **Use all recognized text**
-  keeps the surrounding page text. Drag the bottom-right corner to resize the panel, and drag the
+  keeps the surrounding page text. The question box is read-only by default; press **Edit text**
+  to take keyboard focus and correct it (this intentionally switches focus to the overlay).
+  Drag the bottom-right corner to resize the panel, and drag the
   divider to give the question or answer more room. `—` collapses the reader to a bar, `↑`
   restores it, `×` hides it (reopen from Chat).
 - **Create quiz** — type a topic (and optional instructions), pick question count, difficulty

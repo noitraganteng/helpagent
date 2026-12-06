@@ -26,7 +26,9 @@ class ScreenCaptureDialog(QDialog):
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool
+            | Qt.WindowType.WindowDoesNotAcceptFocus
         )
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setWindowTitle("Select a screen region")
         self.setCursor(Qt.CursorShape.CrossCursor)
         self.setMouseTracking(True)
@@ -38,9 +40,7 @@ class ScreenCaptureDialog(QDialog):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt API
         super().showEvent(event)
-        self.activateWindow()
         self.raise_()
-        self.setFocus()
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
         painter = QPainter(self)
@@ -59,7 +59,7 @@ class ScreenCaptureDialog(QDialog):
         self._draw_hint(painter)
 
     def _draw_hint(self, painter: QPainter) -> None:
-        text = "Drag to select a question  ·  Esc to cancel"
+        text = "Drag to select a question  ·  Right-click to cancel"
         font = QFont("Segoe UI", 11)
         font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(font)

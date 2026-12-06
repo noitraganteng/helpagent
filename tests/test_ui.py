@@ -508,6 +508,33 @@ def test_screen_reader_overlay_opens_without_capturing(qapp, monkeypatch):
     overlay.close()
 
 
+def test_screen_reader_overlay_does_not_take_focus(qapp):
+    from PySide6.QtCore import Qt
+
+    from app.ui.screen_overlay import ScreenReaderOverlay
+
+    overlay = ScreenReaderOverlay()
+    flags = overlay.windowFlags()
+    assert flags & Qt.WindowType.WindowDoesNotAcceptFocus
+    assert flags & Qt.WindowType.Tool
+    assert overlay.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+    overlay.deleteLater()
+
+
+def test_capture_dialog_does_not_take_focus(qapp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QPixmap
+
+    from app.ui.screen_capture import ScreenCaptureDialog
+
+    dialog = ScreenCaptureDialog(QPixmap(20, 20))
+    flags = dialog.windowFlags()
+    assert flags & Qt.WindowType.WindowDoesNotAcceptFocus
+    assert flags & Qt.WindowType.Tool
+    assert dialog.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+    dialog.deleteLater()
+
+
 def test_screen_capture_maps_selection_for_high_dpi(qapp):
     from PySide6.QtCore import QRect
     from PySide6.QtGui import QPixmap
