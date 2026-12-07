@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.errors import NotFoundError
 from app.database.db import Database
@@ -128,10 +128,17 @@ class ChatRepository:
             if conversation is not None:
                 conversation.updated_at = utcnow()
 
+    def conversation_count(self) -> int:
+        with self._db.session() as session:
+            return int(session.scalar(select(func.count(Conversation.id))) or 0)
+
     def message_count(self, conversation_id: int) -> int:
         with self._db.session() as session:
-            return len(
-                session.scalars(
-                    select(Message.id).where(Message.conversation_id == conversation_id)
-                ).all()
+            return int(
+                session.scalar(
+                    select(func.count(Message.id)).where(
+                        Message.conversation_id == conversation_id
+                    )
+                )
+                or 0
             )

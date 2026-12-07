@@ -1,4 +1,4 @@
-﻿"""QuizAI application package."""
+﻿"""HelpAgent application package."""
 
 __version__ = "1.9.2"
 

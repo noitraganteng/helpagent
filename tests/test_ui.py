@@ -8,7 +8,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.errors import NotFoundError
 from app.quiz.schemas import OptionDraft, QuestionDraft, QuizDraft
 
 
@@ -102,35 +101,11 @@ def test_results_page_renders_attempt(window, ctx):
     assert "1 of 2" in page.detail_label.text()
 
 
-def test_history_lists_and_deletes_quiz(window, ctx, monkeypatch):
-    quiz = ctx.quizzes.save(_quiz_draft())
-    page = window.history
-    page.refresh()
-    assert page.quizzes_table.rowCount() == 1
-
-    page.quizzes_table.selectRow(0)
-    assert page.edit_button.isEnabled()
-
-    from app.ui import dialogs
-
-    monkeypatch.setattr(dialogs, "confirm", lambda *args, **kwargs: True)
-    page._delete_quiz()
-    assert page.quizzes_table.rowCount() == 0
-    with pytest.raises(NotFoundError):
-        ctx.quizzes.get(quiz.id)
-
-
-def test_generator_surfaces_missing_key(window):
-    page = window.generator
-    window._navigate(1, force=True)
-    page.topic_input.setPlainText("A valid topic")
-    page._start_generation()
-    assert "API key" in page.alert.text_label.text()
-
-
 def test_settings_switches_provider_and_keeps_keys(window, ctx, qapp):
+    from app.ui.main_window import PAGE_SETTINGS
+
     page = window.settings_page
-    window._navigate(3, force=True)
+    window._navigate(PAGE_SETTINGS, force=True)
 
     page.provider_combo.setCurrentIndex(page.provider_combo.findData("groq"))
     qapp.processEvents()
@@ -160,36 +135,34 @@ def test_settings_switches_provider_and_keeps_keys(window, ctx, qapp):
 
 
 def test_navigation_guard_prompt_can_cancel(window, monkeypatch):
-    page = window.editor
-    window._navigate(4, force=True)
-    page.load_new_draft(_quiz_draft())
     from app.ui import dialogs
+    from app.ui.main_window import PAGE_CHAT, PAGE_EDITOR
+
+    page = window.editor
+    window._navigate(PAGE_EDITOR, force=True)
+    page.load_new_draft(_quiz_draft())
 
     monkeypatch.setattr(dialogs, "three_way_save", lambda *a, **k: "cancel")
-    assert window._navigate(0) is False
+    assert window._navigate(PAGE_CHAT) is False
     assert window.stack.currentWidget() is page
 
     monkeypatch.setattr(dialogs, "three_way_save", lambda *a, **k: "discard")
-    assert window._navigate(0) is True
+    assert window._navigate(PAGE_CHAT) is True
 
 
-def test_generated_draft_opens_in_editor(window):
-    from app.ai.generator import GenerationOutcome
-
-    outcome = GenerationOutcome(draft=_quiz_draft("Generated"), issues=("One was skipped.",))
-    window._navigate(1, force=True)
-    window._open_generated_draft(outcome)
-    assert window.stack.currentWidget() is window.editor
-    assert window.editor.title_input.text() == "Generated"
-    assert "skipped" in window.editor.alert.text_label.text()
-
-
-def test_app_opens_on_chat(window):
+def test_app_opens_on_chat_with_helpagent_branding(window):
     assert window.stack.currentWidget() is window.chat
+    assert "HelpAgent" in window.windowTitle()
+    nav_labels = [btn.text() for btn in window.nav_group.buttons()]
+    assert nav_labels == ["Chat", "Prompts", "Library", "Settings"]
+    assert not hasattr(window, "generator")
+    assert not hasattr(window, "history")
 
 
 def test_chat_requires_a_key(window, ctx):
-    window._navigate(7, force=True)
+    from app.ui.main_window import PAGE_CHAT
+
+    window._navigate(PAGE_CHAT, force=True)
     page = window.chat
     page.new_chat()
     page.composer.setPlainText("Hello")
@@ -200,8 +173,10 @@ def test_chat_requires_a_key(window, ctx):
 
 
 def test_chat_streams_and_persists(window, ctx, qapp, monkeypatch):
+    from app.ui.main_window import PAGE_CHAT
+
     ctx.secrets.set("sk-test", "openai")
-    window._navigate(7, force=True)
+    window._navigate(PAGE_CHAT, force=True)
     page = window.chat
     page.new_chat()
 
@@ -245,7 +220,7 @@ def test_chat_new_chat_clears_history(window, ctx, qapp):
     conversation = ctx.chat.create_conversation("Existing", "openai", "gpt-4o-mini")
     ctx.chat.add_message(conversation.id, "user", "Earlier question")
 
-    window._navigate(7, force=True)
+    window.go_chat()
     page = window.chat
     page.refresh()
     page.new_chat()
@@ -258,7 +233,7 @@ def test_chat_new_chat_clears_history(window, ctx, qapp):
 
 def test_chat_attaches_a_document(window, ctx, qapp, monkeypatch, tmp_path):
     ctx.secrets.set("sk-test", "openai")
-    window._navigate(7, force=True)
+    window.go_chat()
     page = window.chat
     page.new_chat()
 
@@ -395,7 +370,7 @@ def test_screen_reader_overlay_captures_and_reads(qapp, monkeypatch):
 
 def test_chat_auto_sends_screen_text(window, ctx, qapp, monkeypatch):
     ctx.secrets.set("sk-test", "openai")
-    window._navigate(7, force=True)
+    window.go_chat()
     page = window.chat
     page.new_chat()
 
@@ -431,7 +406,7 @@ def test_screen_answer_streams_into_overlay(window, ctx, qapp, monkeypatch):
     from app.ui.screen_overlay import ScreenReaderOverlay
 
     ctx.secrets.set("sk-test", "openai")
-    window._navigate(7, force=True)
+    window.go_chat()
     page = window.chat
     page.new_chat()
     overlay = ScreenReaderOverlay()

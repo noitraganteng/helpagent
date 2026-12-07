@@ -1,4 +1,4 @@
-"""Reusable chat widgets: markdown messages, code blocks and the composer."""
+"""Reusable chat widgets: markdown messages, code blocks, and the composer."""
 
 from __future__ import annotations
 
@@ -19,21 +19,31 @@ from PySide6.QtWidgets import (
 )
 
 from app.ui.theme import COLORS
-from app.ui.widgets import Badge
+from app.ui.widgets import Badge, ThinkingDots
 from app.utils.formatting import to_local
 
 _FENCE = re.compile(r"```([^\n`]*)\n(.*?)(?:```|$)", re.DOTALL)
 
 MARKDOWN_CSS = f"""
-body {{ color: {COLORS['text']}; }}
-p {{ margin: 0 0 6px 0; }}
-h1, h2, h3, h4 {{ font-weight: 600; margin: 8px 0 4px 0; }}
-a {{ color: {COLORS['accent']}; text-decoration: none; }}
-code {{ font-family: Consolas, monospace; }}
-pre {{ background-color: {COLORS['surface_muted']}; border: 1px solid {COLORS['border']}; padding: 8px; }}
+body {{ color: {COLORS['text']}; line-height: 1.5; }}
+p {{ margin: 0 0 7px 0; }}
+h1, h2, h3, h4 {{ font-weight: 600; color: {COLORS['text']}; margin: 9px 0 4px 0; }}
+a {{ color: {COLORS['accent_text']}; text-decoration: none; }}
+code {{
+    font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    background-color: {COLORS['sunken']};
+    color: {COLORS['accent_text']};
+    padding: 1px 4px;
+}}
+pre {{
+    background-color: {COLORS['sunken']};
+    border: 1px solid {COLORS['border']};
+    padding: 9px;
+}}
 table {{ border-collapse: collapse; }}
-th, td {{ border: 1px solid {COLORS['border']}; padding: 4px 8px; }}
+th, td {{ border: 1px solid {COLORS['border']}; padding: 5px 9px; }}
 blockquote {{ color: {COLORS['text_muted']}; margin-left: 8px; }}
+li {{ margin-bottom: 3px; }}
 """
 
 
@@ -65,9 +75,10 @@ class CodeBlock(QFrame):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        header = QWidget()
+        header = QFrame()
+        header.setObjectName("codeHeader")
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(12, 6, 8, 2)
+        header_layout.setContentsMargins(12, 6, 8, 5)
         header_layout.setSpacing(8)
         lang = QLabel((language or "code").upper()[:20])
         lang.setObjectName("codeLang")
@@ -85,7 +96,7 @@ class CodeBlock(QFrame):
         code_label.setTextFormat(Qt.TextFormat.PlainText)
         code_label.setWordWrap(True)
         code_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        code_label.setContentsMargins(12, 0, 12, 10)
+        code_label.setContentsMargins(12, 9, 12, 11)
         layout.addWidget(code_label)
 
     def _copy(self) -> None:
@@ -130,25 +141,35 @@ class MarkdownView(QWidget):
 
 
 class StreamingBubble(QFrame):
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(
+        self,
+        thinking_text: str = "thinking..",
+        parent: QWidget | None = None,
+    ):
         super().__init__(parent)
         self.setObjectName("assistantBubble")
         self._started = False
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
-        self.label = QLabel("Thinking…")
+        layout.setContentsMargins(16, 13, 16, 13)
+        layout.setSpacing(6)
+
+        self.loader = ThinkingDots(thinking_text)
+        layout.addWidget(self.loader)
+
+        self.label = QLabel("")
         self.label.setObjectName("streamingText")
         self.label.setWordWrap(True)
         self.label.setTextFormat(Qt.TextFormat.PlainText)
         self.label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.label.setStyleSheet(f"color: {COLORS['text_muted']};")
+        self.label.setVisible(False)
         layout.addWidget(self.label)
 
     def set_text(self, text: str) -> None:
         if not self._started:
             self._started = True
-            self.label.setStyleSheet("")
+            self.loader.setVisible(False)
+            self.label.setVisible(True)
         self.label.setText(text + " ▍")
 
 
@@ -173,9 +194,9 @@ class MessageBubble(QFrame):
             if status == "error"
             else ("userBubble" if role == "user" else "assistantBubble")
         )
-        self.setMaximumWidth(580 if role == "user" else 760)
+        self.setMaximumWidth(600 if role == "user" else 780)
         if role == "user":
-            self.setMinimumWidth(240)
+            self.setMinimumWidth(200)
         self.setSizePolicy(
             QSizePolicy.Policy.Maximum if role == "user" else QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Preferred,
@@ -185,21 +206,31 @@ class MessageBubble(QFrame):
         layout.setContentsMargins(16, 12, 16, 10)
         layout.setSpacing(8)
 
-        for attachment in attachments or []:
-            name = str(attachment.get("name") or "document")
-            short_name = name if len(name) <= 42 else name[:39] + "…"
-            try:
-                characters = int(attachment.get("characters") or 0)
-            except (TypeError, ValueError):
-                characters = 0
-            label_text = f"{short_name} · {characters:,} chars"
-            if attachment.get("truncated"):
-                label_text += " · truncated"
-            chip = QLabel(label_text)
-            chip.setObjectName("attachmentChip")
-            chip.setToolTip(name)
-            chip.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-            layout.addWidget(chip, 0, Qt.AlignmentFlag.AlignLeft)
+        if attachments:
+            chips_row = QHBoxLayout()
+            chips_row.setContentsMargins(0, 0, 0, 0)
+            chips_row.setSpacing(6)
+            for attachment in attachments:
+                kind = str(attachment.get("kind") or "")
+                name = str(attachment.get("name") or "document")
+                if kind == "screen" or name.startswith(("Screen ·", "Vision capture ·")):
+                    label_text = name
+                else:
+                    short_name = name if len(name) <= 42 else name[:39] + "…"
+                    try:
+                        characters = int(attachment.get("characters") or 0)
+                    except (TypeError, ValueError):
+                        characters = 0
+                    label_text = f"{short_name} · {characters:,} chars"
+                    if attachment.get("truncated"):
+                        label_text += " · truncated"
+                chip = QLabel(label_text)
+                chip.setObjectName("attachmentChip")
+                chip.setToolTip(name)
+                chip.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+                chips_row.addWidget(chip)
+            chips_row.addStretch(1)
+            layout.addLayout(chips_row)
 
         if status == "error" and error:
             error_label = QLabel(error)
@@ -223,7 +254,7 @@ class MessageBubble(QFrame):
         if local is not None:
             timestamp = local.strftime("%H:%M")
         time_label = QLabel(timestamp)
-        time_label.setObjectName("meta")
+        time_label.setObjectName("monoMeta")
         footer.addWidget(time_label)
 
         if status == "stopped":

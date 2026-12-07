@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle outer glow ring -->
+    <path
+        android:fillColor="#183B82F6"
+        android:pathData="M54,20A34,34 0 1,1 54,88A34,34 0 1,1 54,20Z" />
+    <path
+        android:fillColor="#2438CFFF"
+        android:pathData="M54,30A24,24 0 1,1 54,78A24,24 0 1,1 54,30Z" />
+    <!-- Glowing electric-blue eye contour -->
+    <path
+        android:fillColor="#0E172A"
+        android:pathData="M24,54C31.5,40.5 41.8,34 54,34C66.2,34 76.5,40.5 84,54C76.5,67.5 66.2,74 54,74C41.8,74 31.5,67.5 24,54Z"
+        android:strokeWidth="4.2"
+        android:strokeColor="#3B82F6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Cyan iris ring -->
+    <path
+        android:fillColor="#3338CFFF"
+        android:pathData="M54,42A12,12 0 1,1 54,66A12,12 0 1,1 54,42Z"
+        android:strokeWidth="2.8"
+        android:strokeColor="#38CFFF" />
+    <!-- Crisp bright pupil -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M54,48.5A5.5,5.5 0 1,1 54,59.5A5.5,5.5 0 1,1 54,48.5Z" />
+    <!-- Specular glint -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M57.8,47.5A2.2,2.2 0 1,1 57.8,51.9A2.2,2.2 0 1,1 57.8,47.5Z" />
+</vector>

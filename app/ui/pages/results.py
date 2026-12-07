@@ -48,11 +48,11 @@ class ResultsPage(QWidget):
 
         content = QWidget()
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(32, 28, 32, 32)
+        layout.setContentsMargins(36, 28, 36, 36)
         layout.setSpacing(16)
         scroll.setWidget(content)
 
-        self.header = PageHeader("Result", "", eyebrow="Results")
+        self.header = PageHeader("Result", "", eyebrow="RESULTS")
         dashboard_button = QPushButton("Dashboard")
         dashboard_button.clicked.connect(self.dashboard_requested.emit)
         self.header.add_action(dashboard_button)

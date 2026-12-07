@@ -275,7 +275,7 @@ class EditorPage(QWidget):
 
         top = QWidget()
         top_layout = QHBoxLayout(top)
-        top_layout.setContentsMargins(32, 20, 32, 10)
+        top_layout.setContentsMargins(36, 20, 36, 10)
         top_layout.setSpacing(10)
 
         back = QPushButton("← Back")
@@ -306,7 +306,7 @@ class EditorPage(QWidget):
 
         content = QWidget()
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(32, 4, 32, 32)
+        layout.setContentsMargins(36, 4, 36, 36)
         layout.setSpacing(12)
         self.scroll.setWidget(content)
 

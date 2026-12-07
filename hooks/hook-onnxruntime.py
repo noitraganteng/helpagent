@@ -1,7 +1,7 @@
 """Bundle only the CPU runtime from onnxruntime.
 
 The upstream PyInstaller hook collects every dynamic library in the package,
-including the ~750 MB CUDA and TensorRT provider DLLs. QuizAI runs the CPU
+including the ~750 MB CUDA and TensorRT provider DLLs. HelpAgent runs the CPU
 provider, so those cannot be loaded and should never enter the analysis.
 """
 

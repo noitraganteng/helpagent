@@ -19,6 +19,20 @@ DEFAULTS: dict[str, str] = {
     "base_url": DEFAULT_BASE_URL,
     "default_question_count": str(DEFAULT_QUESTION_COUNT),
     "default_difficulty": DEFAULT_DIFFICULTY,
+    "capture_mode": "fullscreen",
+    "capture_engine": "ocr",
+    "overlay_invisible": "true",
+    "overlay_opacity": "96",
+    "overlay_start_pill": "false",
+    "hotkey_capture": "Ctrl+Shift+Space",
+    "hotkey_region": "Ctrl+Shift+S",
+    "hotkey_toggle": "Ctrl+Shift+H",
+    "minimize_to_tray": "true",
+    "hide_on_minimize": "false",
+    "active_prompt_id": "solve",
+    "standing_instructions": "",
+    "show_scan_beam": "true",
+    "animations_enabled": "true",
 }
 
 
@@ -52,6 +66,17 @@ class SettingsService:
             return int(self.get(key, str(default)))
         except (TypeError, ValueError):
             return default
+
+    def get_bool(self, key: str, default: bool = False) -> bool:
+        raw = self.get(key, "true" if default else "false").strip().lower()
+        if raw in {"1", "true", "yes", "on"}:
+            return True
+        if raw in {"0", "false", "no", "off"}:
+            return False
+        return default
+
+    def set_bool(self, key: str, value: bool) -> None:
+        self.set(key, "true" if value else "false")
 
     def set(self, key: str, value: str) -> None:
         self._ensure_loaded()

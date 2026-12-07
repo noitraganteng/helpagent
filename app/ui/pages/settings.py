@@ -1,4 +1,4 @@
-"""Settings: provider, API keys, model, generation defaults and data info."""
+"""Settings: provider, API keys, model, overlay & shortcuts, defaults, and privacy."""
 
 from __future__ import annotations
 
@@ -8,27 +8,32 @@ from urllib.parse import urlparse
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
     QScrollArea,
-    QSpinBox,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
 
 from app.ai.providers import PROVIDERS, Provider, get_provider
-from app.core.config import APP_VERSION, DIFFICULTIES, ORGANISATION
+from app.core.config import APP_VERSION, ORGANISATION
 from app.core.context import AppContext
+from app.core.hotkeys import GlobalHotkeyManager, parse_win_hotkey
+from app.core.prompts_store import normalize_shortcut
 from app.ui import dialogs
-from app.ui.widgets import Alert, Badge, Card, PageHeader, field_label
+from app.ui.widgets import Alert, Badge, Card, IconTile, PageHeader, field_label
 from app.workers.task import Task
 
 
 class SettingsPage(QWidget):
     settings_changed = Signal()
+    open_prompts_requested = Signal()
     toast_requested = Signal(str)
 
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
@@ -47,29 +52,162 @@ class SettingsPage(QWidget):
 
         content = QWidget()
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(32, 28, 32, 32)
-        layout.setSpacing(16)
+        layout.setContentsMargins(36, 28, 36, 36)
+        layout.setSpacing(18)
         scroll.setWidget(content)
 
         layout.addWidget(
             PageHeader(
                 "Settings",
-                "Choose an AI provider, save its key, and review what stays on this device.",
-                eyebrow="Preferences",
+                "Configure your AI provider, floating overlay shortcuts, capture mode, and local data.",
+                eyebrow="PREFERENCES",
             )
         )
+
+        # -------------------------------------------------- screen overlay & hotkeys
+        overlay_card = Card(padding=22, spacing=13)
+        layout.addWidget(overlay_card)
+
+        o_head = QHBoxLayout()
+        o_head.setSpacing(12)
+        o_head.addWidget(IconTile("eye", size=38, icon_size=18, tone="cyan"))
+        o_titles = QVBoxLayout()
+        o_titles.setSpacing(1)
+        o_title = QLabel("Screen overlay & shortcuts")
+        o_title.setObjectName("h2")
+        o_sub = QLabel(
+            "Control how the floating companion captures your screen and responds to global key combinations."
+        )
+        o_sub.setObjectName("muted")
+        o_sub.setWordWrap(True)
+        o_titles.addWidget(o_title)
+        o_titles.addWidget(o_sub)
+        o_head.addLayout(o_titles, 1)
+        self.hotkey_badge = Badge("Ready", "accent")
+        o_head.addWidget(self.hotkey_badge, 0, Qt.AlignmentFlag.AlignTop)
+        overlay_card.body.addLayout(o_head)
+
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(18)
+
+        cap_col = QVBoxLayout()
+        cap_col.setSpacing(5)
+        cap_col.addWidget(field_label("Default capture mode"))
+        self.capture_mode_combo = QComboBox()
+        self.capture_mode_combo.addItem("Instant full screen (1 shortcut)", "fullscreen")
+        self.capture_mode_combo.addItem("Drag region selection", "region")
+        cap_col.addWidget(self.capture_mode_combo)
+        mode_row.addLayout(cap_col, 1)
+
+        eng_col = QVBoxLayout()
+        eng_col.setSpacing(5)
+        eng_col.addWidget(field_label("Analysis engine"))
+        self.capture_engine_combo = QComboBox()
+        self.capture_engine_combo.addItem(
+            "Local OCR — fast, text-only (all models)", "ocr"
+        )
+        self.capture_engine_combo.addItem(
+            "AI Vision — sends screenshot (GPT-4o, Gemini, Claude)", "vision"
+        )
+        eng_col.addWidget(self.capture_engine_combo)
+        mode_row.addLayout(eng_col, 1)
+        overlay_card.body.addLayout(mode_row)
+
+        keys_row = QHBoxLayout()
+        keys_row.setSpacing(14)
+
+        k1 = QVBoxLayout()
+        k1.setSpacing(5)
+        k1.addWidget(field_label("Capture shortcut"))
+        self.hotkey_capture_input = QLineEdit()
+        self.hotkey_capture_input.setPlaceholderText("Ctrl+Shift+Space")
+        k1.addWidget(self.hotkey_capture_input)
+        keys_row.addLayout(k1, 1)
+
+        k2 = QVBoxLayout()
+        k2.setSpacing(5)
+        k2.addWidget(field_label("Region capture shortcut"))
+        self.hotkey_region_input = QLineEdit()
+        self.hotkey_region_input.setPlaceholderText("Ctrl+Shift+S")
+        k2.addWidget(self.hotkey_region_input)
+        keys_row.addLayout(k2, 1)
+
+        k3 = QVBoxLayout()
+        k3.setSpacing(5)
+        k3.addWidget(field_label("Show / hide overlay shortcut"))
+        self.hotkey_toggle_input = QLineEdit()
+        self.hotkey_toggle_input.setPlaceholderText("Ctrl+Shift+H")
+        k3.addWidget(self.hotkey_toggle_input)
+        keys_row.addLayout(k3, 1)
+        overlay_card.body.addLayout(keys_row)
+
+        toggles_grid = QGridLayout()
+        toggles_grid.setContentsMargins(0, 2, 0, 2)
+        toggles_grid.setHorizontalSpacing(24)
+        toggles_grid.setVerticalSpacing(8)
+        self.invisible_check = QCheckBox(
+            'Hide overlay from screen sharing and recordings ("only you see this")'
+        )
+        self.beam_check = QCheckBox("Show cyan scan beam on full-screen capture")
+        self.start_pill_check = QCheckBox("Open overlay as compact standby pill")
+        self.tray_check = QCheckBox("Hide to system tray when closing window")
+        self.minimize_tray_check = QCheckBox("Also hide to tray when minimizing")
+        self.animations_check = QCheckBox("Smooth UI animations and hover glow")
+        toggles_grid.addWidget(self.invisible_check, 0, 0)
+        toggles_grid.addWidget(self.beam_check, 0, 1)
+        toggles_grid.addWidget(self.start_pill_check, 1, 0)
+        toggles_grid.addWidget(self.tray_check, 1, 1)
+        toggles_grid.addWidget(self.minimize_tray_check, 2, 0)
+        toggles_grid.addWidget(self.animations_check, 2, 1)
+        toggles_grid.setColumnStretch(0, 1)
+        toggles_grid.setColumnStretch(1, 1)
+        overlay_card.body.addLayout(toggles_grid)
+
+        opacity_row = QHBoxLayout()
+        opacity_row.setSpacing(12)
+        opacity_lbl = field_label("Overlay opacity")
+        opacity_row.addWidget(opacity_lbl)
+        self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.opacity_slider.setRange(70, 100)
+        self.opacity_slider.setFixedWidth(200)
+        self.opacity_slider.valueChanged.connect(
+            lambda value: self.opacity_value.setText(f"{value}%")
+        )
+        opacity_row.addWidget(self.opacity_slider)
+        self.opacity_value = QLabel("96%")
+        self.opacity_value.setObjectName("monoMeta")
+        opacity_row.addWidget(self.opacity_value)
+        opacity_row.addStretch(1)
+
+        manage_prompts = QPushButton("Manage custom prompts →")
+        manage_prompts.setObjectName("linkButton")
+        manage_prompts.setCursor(Qt.CursorShape.PointingHandCursor)
+        manage_prompts.clicked.connect(self.open_prompts_requested.emit)
+        opacity_row.addWidget(manage_prompts)
+
+        self.save_overlay_button = QPushButton("Save overlay settings")
+        self.save_overlay_button.setObjectName("primaryButton")
+        self.save_overlay_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.save_overlay_button.clicked.connect(self._save_overlay_settings)
+        opacity_row.addWidget(self.save_overlay_button)
+        overlay_card.body.addLayout(opacity_row)
+
+        self.overlay_alert = Alert()
+        overlay_card.body.addWidget(self.overlay_alert)
 
         # ---------------------------------------------------------- provider
         provider_card = Card(padding=22, spacing=12)
         layout.addWidget(provider_card)
 
         provider_head = QHBoxLayout()
+        provider_head.setSpacing(12)
+        provider_head.addWidget(IconTile("bolt", size=38, icon_size=18))
         provider_title = QLabel("AI provider")
         provider_title.setObjectName("h2")
         provider_head.addWidget(provider_title)
         provider_head.addStretch(1)
         self.key_badge = Badge("Not configured", "warning")
-        provider_head.addWidget(self.key_badge, 0, Qt.AlignmentFlag.AlignTop)
+        provider_head.addWidget(self.key_badge, 0, Qt.AlignmentFlag.AlignVCenter)
         provider_card.body.addLayout(provider_head)
 
         provider_card.body.addWidget(field_label("Provider"))
@@ -106,6 +244,7 @@ class SettingsPage(QWidget):
         key_row_layout.addWidget(self.show_key_button)
         self.save_key_button = QPushButton("Save key")
         self.save_key_button.setObjectName("primaryButton")
+        self.save_key_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_key_button.clicked.connect(self._save_key)
         key_row_layout.addWidget(self.save_key_button)
         provider_card.body.addWidget(self.key_row)
@@ -113,10 +252,12 @@ class SettingsPage(QWidget):
         key_actions = QHBoxLayout()
         key_actions.setSpacing(8)
         self.test_button = QPushButton("Test connection")
+        self.test_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.test_button.clicked.connect(self._test_connection)
         key_actions.addWidget(self.test_button)
         self.clear_key_button = QPushButton("Remove key")
         self.clear_key_button.setObjectName("quietButton")
+        self.clear_key_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.clear_key_button.clicked.connect(self._clear_key)
         key_actions.addWidget(self.clear_key_button)
         key_actions.addStretch(1)
@@ -137,9 +278,14 @@ class SettingsPage(QWidget):
         # ---------------------------------------------------------- model
         model_card = Card(padding=22, spacing=12)
         layout.addWidget(model_card)
+        model_head = QHBoxLayout()
+        model_head.setSpacing(12)
+        model_head.addWidget(IconTile("settings", size=38, icon_size=18))
         model_title = QLabel("Model and endpoint")
         model_title.setObjectName("h2")
-        model_card.body.addWidget(model_title)
+        model_head.addWidget(model_title)
+        model_head.addStretch(1)
+        model_card.body.addLayout(model_head)
 
         model_card.body.addWidget(field_label("Model"))
         model_row = QHBoxLayout()
@@ -151,6 +297,7 @@ class SettingsPage(QWidget):
         model_row.addWidget(self.model_input, 1)
         self.load_models_button = QPushButton("Load models")
         self.load_models_button.setToolTip("Ask the provider which models are available")
+        self.load_models_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.load_models_button.clicked.connect(self._load_models)
         model_row.addWidget(self.load_models_button)
         model_row.addStretch(1)
@@ -164,6 +311,7 @@ class SettingsPage(QWidget):
         model_actions = QHBoxLayout()
         model_actions.addStretch(1)
         self.save_provider_button = QPushButton("Save settings")
+        self.save_provider_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_provider_button.clicked.connect(self._save_provider)
         model_actions.addWidget(self.save_provider_button)
         model_card.body.addLayout(model_actions)
@@ -179,41 +327,6 @@ class SettingsPage(QWidget):
         self.provider_alert = Alert()
         model_card.body.addWidget(self.provider_alert)
 
-        # ---------------------------------------------------------- defaults
-        defaults_card = Card(padding=22, spacing=12)
-        layout.addWidget(defaults_card)
-        defaults_title = QLabel("Generation defaults")
-        defaults_title.setObjectName("h2")
-        defaults_card.body.addWidget(defaults_title)
-
-        defaults_row = QHBoxLayout()
-        defaults_row.setSpacing(22)
-
-        count_column = QVBoxLayout()
-        count_column.setSpacing(6)
-        count_column.addWidget(field_label("Questions per quiz"))
-        self.default_count = QSpinBox()
-        self.default_count.setRange(1, 30)
-        self.default_count.setFixedWidth(120)
-        count_column.addWidget(self.default_count)
-        defaults_row.addLayout(count_column)
-
-        difficulty_column = QVBoxLayout()
-        difficulty_column.setSpacing(6)
-        difficulty_column.addWidget(field_label("Difficulty"))
-        self.default_difficulty = QComboBox()
-        for value in DIFFICULTIES:
-            self.default_difficulty.addItem(value.title(), value)
-        self.default_difficulty.setFixedWidth(150)
-        difficulty_column.addWidget(self.default_difficulty)
-        defaults_row.addLayout(difficulty_column)
-        defaults_row.addStretch(1)
-
-        save_defaults = QPushButton("Save defaults")
-        save_defaults.clicked.connect(self._save_defaults)
-        defaults_row.addWidget(save_defaults, 0, Qt.AlignmentFlag.AlignBottom)
-        defaults_card.body.addLayout(defaults_row)
-
         # ---------------------------------------------------------- data
         data_card = Card(padding=22, spacing=12)
         layout.addWidget(data_card)
@@ -228,67 +341,120 @@ class SettingsPage(QWidget):
         path_row = QHBoxLayout()
         path_row.setSpacing(8)
         self.path_label = QLabel("")
-        self.path_label.setObjectName("meta")
-        self.path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.path_label.setObjectName("monoMeta")
+        self.path_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
         self.path_label.setWordWrap(True)
         path_row.addWidget(self.path_label, 1)
         open_folder = QPushButton("Open folder")
+        open_folder.setCursor(Qt.CursorShape.PointingHandCursor)
         open_folder.clicked.connect(self._open_data_folder)
         path_row.addWidget(open_folder)
         data_card.body.addLayout(path_row)
 
         privacy = QLabel(
-            "Quizzes, attempts, chats and messages stay in a local SQLite database. When you "
-            "generate a quiz or chat, the text you type and the relevant conversation context "
-            "are sent to the AI provider you configured. Attached documents are read on this "
-            "device; their extracted text is stored and sent with your question. The original "
-            "file is never uploaded. Screen captures are read locally and discarded; the "
-            "recognized text is added to the chat and sent to the provider automatically."
+            "Chats, custom prompts, standing instructions, and any saved library data stay in a local SQLite database. "
+            "In Local OCR mode, screenshots are read on this device and discarded immediately; only the recognized text "
+            "is sent to your chosen provider. In AI Vision mode, the single captured frame is sent directly to your "
+            "provider for visual analysis and is never written to the database."
         )
         privacy.setObjectName("meta")
         privacy.setWordWrap(True)
         data_card.body.addWidget(privacy)
 
-        version = QLabel(f"{ORGANISATION} · version {APP_VERSION}")
-        version.setObjectName("meta")
+        version = QLabel(f"{ORGANISATION}  ·  version {APP_VERSION}")
+        version.setObjectName("monoMeta")
         layout.addWidget(version)
         layout.addStretch(1)
+        self._initialized = False
 
-        self.refresh()
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)
+        if not self._initialized:
+            self.refresh()
 
     # ---------------------------------------------------------------- state
 
+    def set_hotkey_status(
+        self, registered: dict[str, str], failed: dict[str, str]
+    ) -> None:
+        if not GlobalHotkeyManager.is_supported():
+            self.hotkey_badge.setText("In-app shortcuts")
+            self.hotkey_badge.set_tone("neutral")
+            return
+        if failed:
+            self.hotkey_badge.setText(f"{len(failed)} conflict")
+            self.hotkey_badge.set_tone("warning")
+        elif registered:
+            self.hotkey_badge.setText(f"{len(registered)} global active")
+            self.hotkey_badge.set_tone("success")
+        else:
+            self.hotkey_badge.setText("No hotkeys")
+            self.hotkey_badge.set_tone("neutral")
+
     def refresh(self) -> None:
+        self._initialized = True
         self._loading = True
         provider = self.ctx.provider()
         index = self.provider_combo.findData(provider.id)
         self.provider_combo.setCurrentIndex(index if index >= 0 else 0)
         self._provider_id = provider.id
         self._apply_provider_fields(provider)
+
+        # Overlay & shortcut preferences.
+        settings = self.ctx.settings
+        mode_idx = self.capture_mode_combo.findData(
+            settings.get("capture_mode", "fullscreen")
+        )
+        if mode_idx >= 0:
+            self.capture_mode_combo.setCurrentIndex(mode_idx)
+        eng_idx = self.capture_engine_combo.findData(
+            settings.get("capture_engine", "ocr")
+        )
+        if eng_idx >= 0:
+            self.capture_engine_combo.setCurrentIndex(eng_idx)
+        self.hotkey_capture_input.setText(
+            settings.get("hotkey_capture", "Ctrl+Shift+Space")
+        )
+        self.hotkey_region_input.setText(
+            settings.get("hotkey_region", "Ctrl+Shift+S")
+        )
+        self.hotkey_toggle_input.setText(
+            settings.get("hotkey_toggle", "Ctrl+Shift+H")
+        )
+        self.invisible_check.setChecked(settings.get_bool("overlay_invisible", True))
+        self.beam_check.setChecked(settings.get_bool("show_scan_beam", True))
+        self.start_pill_check.setChecked(settings.get_bool("overlay_start_pill", False))
+        self.tray_check.setChecked(settings.get_bool("minimize_to_tray", True))
+        self.minimize_tray_check.setChecked(settings.get_bool("hide_on_minimize", False))
+        self.animations_check.setChecked(settings.get_bool("animations_enabled", True))
+        opacity = max(70, min(100, settings.get_int("overlay_opacity", 96)))
+        self.opacity_slider.setValue(opacity)
+        self.opacity_value.setText(f"{opacity}%")
+        self.overlay_alert.clear()
+
         self._loading = False
         self._refresh_key_status()
 
-        self.default_count.setValue(self.ctx.settings.get_int("default_question_count", 8))
-        difficulty = self.ctx.settings.get("default_difficulty", "medium")
-        diff_index = self.default_difficulty.findData(difficulty)
-        if diff_index >= 0:
-            self.default_difficulty.setCurrentIndex(diff_index)
-
         stats = self.ctx.attempts.stats()
+        chats = self.ctx.chat.conversation_count()
         self.counts_label.setText(
-            f"{stats.quizzes} quizzes · {stats.questions} questions · {stats.attempts} attempts stored"
+            f"{chats} conversation{'s' if chats != 1 else ''} · "
+            f"{stats.quizzes} saved set{'s' if stats.quizzes != 1 else ''} · "
+            f"{stats.attempts} attempt{'s' if stats.attempts != 1 else ''} stored"
         )
         path = getattr(self.ctx.db, "path", None)
         self.path_label.setText(
-            str(path) if path and str(path) != ":memory:" else "In-memory database (not persisted)"
+            str(path)
+            if path and str(path) != ":memory:"
+            else "In-memory database (not persisted)"
         )
 
     def _apply_provider_fields(self, provider: Provider) -> None:
         hint = provider.hint
         if provider.docs_url:
-            hint += (
-                f' <a href="{provider.docs_url}">{provider.docs_label}</a>'
-            )
+            hint += f' <a href="{provider.docs_url}">{provider.docs_label}</a>'
         self.provider_hint.setText(hint)
 
         current_model = self.ctx.settings.ai_model(provider.id, provider.default_model)
@@ -380,6 +546,45 @@ class SettingsPage(QWidget):
 
     # --------------------------------------------------------------- actions
 
+    def _save_overlay_settings(self) -> None:
+        pairs = (
+            ("hotkey_capture", "Capture shortcut", self.hotkey_capture_input),
+            ("hotkey_region", "Region shortcut", self.hotkey_region_input),
+            ("hotkey_toggle", "Toggle shortcut", self.hotkey_toggle_input),
+        )
+        normalized_values: dict[str, str] = {}
+        for key, label, field in pairs:
+            raw = field.text().strip()
+            if not raw:
+                normalized_values[key] = ""
+                continue
+            norm = normalize_shortcut(raw)
+            if parse_win_hotkey(norm) is None:
+                self.overlay_alert.show_message(
+                    f"{label} must include a modifier (Ctrl, Alt, Shift, Win) or be a function key (F1–F12).",
+                    "warning",
+                )
+                return
+            normalized_values[key] = norm
+
+        settings = self.ctx.settings
+        settings.set("capture_mode", str(self.capture_mode_combo.currentData() or "fullscreen"))
+        settings.set("capture_engine", str(self.capture_engine_combo.currentData() or "ocr"))
+        for key, _label, field in pairs:
+            settings.set(key, normalized_values[key])
+            field.setText(normalized_values[key])
+        settings.set_bool("overlay_invisible", self.invisible_check.isChecked())
+        settings.set_bool("show_scan_beam", self.beam_check.isChecked())
+        settings.set_bool("overlay_start_pill", self.start_pill_check.isChecked())
+        settings.set_bool("minimize_to_tray", self.tray_check.isChecked())
+        settings.set_bool("hide_on_minimize", self.minimize_tray_check.isChecked())
+        settings.set_bool("animations_enabled", self.animations_check.isChecked())
+        settings.set("overlay_opacity", str(self.opacity_slider.value()))
+
+        self.overlay_alert.show_message("Overlay and shortcut settings saved.", "success")
+        self.settings_changed.emit()
+        self.toast_requested.emit("Overlay settings saved")
+
     def _on_provider_changed(self) -> None:
         if self._loading:
             return
@@ -401,7 +606,6 @@ class SettingsPage(QWidget):
             self._loading = False
             return
 
-        # Keep the current provider's endpoint and model before switching.
         self.ctx.settings.set_ai_model(
             self._provider_id, self.model_input.currentText().strip()
         )
@@ -485,14 +689,6 @@ class SettingsPage(QWidget):
         self.settings_changed.emit()
         self.toast_requested.emit(f"{provider.label} settings saved")
 
-    def _save_defaults(self) -> None:
-        self.ctx.settings.set("default_question_count", str(self.default_count.value()))
-        self.ctx.settings.set(
-            "default_difficulty", self.default_difficulty.currentData()
-        )
-        self.settings_changed.emit()
-        self.toast_requested.emit("Defaults saved")
-
     # ------------------------------------------------------------- AI checks
 
     def _begin_task(self, fn, on_success, kind: str) -> None:
@@ -537,7 +733,6 @@ class SettingsPage(QWidget):
                 "Enter the endpoint's base URL before loading models.", "warning"
             )
             return
-        # Use whatever is currently typed, not the previously saved values.
         self.ctx.settings.set_ai_model(
             provider.id, self.model_input.currentText().strip()
         )

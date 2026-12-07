@@ -1,4 +1,4 @@
-"""QuizAI — AI-powered desktop quiz generator and evaluator."""
+"""HelpAgent — AI-powered desktop screen companion and assistant."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from app.core.config import APP_NAME, APP_VERSION, ORGANISATION
 from app.core.context import AppContext
-from app.core.screen_reader import warm_engine
 from app.ui.main_window import MainWindow
 from app.ui.theme import apply_theme
 
@@ -31,9 +30,9 @@ def _install_exception_hook() -> None:
         )
         QMessageBox.critical(
             None,
-            "QuizAI hit an unexpected error",
+            "HelpAgent hit an unexpected error",
             f"{exc_type.__name__}: {exc_value}\n\n"
-            "Your saved quizzes are safe. If this keeps happening, check the log file.",
+            "Your saved chats and data are safe. If this keeps happening, check the log file.",
         )
 
     sys.excepthook = hook
@@ -47,7 +46,7 @@ def main() -> int:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
     app.setOrganizationName(ORGANISATION)
-    app.setDesktopFileName("QuizAI")
+    app.setDesktopFileName("HelpAgent")
 
     apply_theme(app)
     _install_exception_hook()
@@ -57,19 +56,28 @@ def main() -> int:
     except Exception as exc:  # pragma: no cover - depends on host
         QMessageBox.critical(
             None,
-            "QuizAI could not start",
+            "HelpAgent could not start",
             f"The local database could not be opened:\n\n{exc}",
         )
         return 1
 
     window = MainWindow(ctx)
-    window.show()
+    if "--tray" in sys.argv and window.has_tray:
+        window.hide_to_tray(notify=True)
+    else:
+        window.show()
 
-    def preload_ocr() -> None:
-        time.sleep(1.0)
-        warm_engine()
+    if ctx.settings.get("capture_engine", "ocr") == "ocr":
+        def preload_ocr() -> None:
+            # Delay until after first paint and entrance animations finish.
+            time.sleep(2.5)
+            from app.core.screen_reader import warm_engine
 
-    threading.Thread(target=preload_ocr, name="quizai-ocr-preload", daemon=True).start()
+            warm_engine()
+
+        threading.Thread(
+            target=preload_ocr, name="helpagent-ocr-preload", daemon=True
+        ).start()
     return app.exec()
 
 

@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Lean single-file PyInstaller build for QuizAI."""
+"""Lean single-file PyInstaller build for HelpAgent."""
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
@@ -8,6 +8,18 @@ hiddenimports = (
     collect_submodules("keyring.backends")
     + collect_submodules("rapidocr_onnxruntime")
     + collect_submodules("sqlalchemy.dialects.sqlite")
+    + [
+        "app.ai.client",
+        "app.ai.generator",
+        "app.core.screen_reader",
+        "app.ui.screen_overlay",
+        "httpx",
+        "keyring",
+        "numpy",
+        "pydantic",
+        "pypdf",
+        "shiboken6",
+    ]
 )
 
 # Qt modules the app never imports. Keeping them out also keeps their plugin
@@ -116,6 +128,7 @@ _DROP_BINARY = (
 )
 _QT_PLUGINS = (
     "pyside6/plugins/platforms/qwindows.dll",
+    "pyside6/plugins/imageformats/qjpeg.dll",
     "pyside6/plugins/imageformats/qsvg.dll",
     "pyside6/plugins/imageformats/qico.dll",
     "pyside6/plugins/iconengines/qsvgicon.dll",
@@ -154,7 +167,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="QuizAI",
+    name="HelpAgent",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -167,5 +180,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon="assets/quizai.ico",
+    icon="assets/helpagent.ico",
 )

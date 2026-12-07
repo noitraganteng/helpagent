@@ -100,7 +100,7 @@ PROVIDERS: tuple[Provider, ...] = (
         label="Custom endpoint",
         base_url="",
         models=(),
-        env_var="QUIZAI_API_KEY",
+        env_var="HELPAGENT_API_KEY",
         key_optional=True,
         hint="Any service that implements /chat/completions. Works with LM Studio, vLLM, "
         "a gateway, or a self-hosted model.",

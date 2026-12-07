@@ -11,3 +11,11 @@ dist/
 *.db-shm
 *.db-wal
 quizai.log
+helpagent.log
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/.idea/
+*.apk
+*.aab

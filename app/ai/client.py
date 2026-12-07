@@ -205,7 +205,7 @@ class OpenAIClient:
 
     # ------------------------------------------------------------------ chat
 
-    def chat_completion(self, messages: list[dict[str, str]]) -> str:
+    def chat_completion(self, messages: list[dict[str, Any]]) -> str:
         """Non-streaming completion used for chat and as a streaming fallback."""
         data = self._request(
             "POST",
@@ -224,7 +224,7 @@ class OpenAIClient:
 
     def stream_chat(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         on_delta: Callable[[str], None],
         cancel_check: Callable[[], bool] | None = None,
     ) -> str:
@@ -266,7 +266,7 @@ class OpenAIClient:
 
     def _stream_once(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         on_delta: Callable[[str], None],
         cancel_check: Callable[[], bool] | None,
     ) -> str:

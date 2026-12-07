@@ -1,60 +1,50 @@
-# QuizAI
+# HelpAgent
 
-A desktop AI assistant and quiz studio. Chat with any supported model about anything, or turn a
-topic into an editable quiz. Conversations, quizzes and attempts are stored locally. Works with
-OpenAI, OpenRouter, Groq, Google Gemini, DeepSeek, Mistral, local Ollama, or any
-OpenAI-compatible endpoint.
+A private desktop AI screen companion and chat assistant. Trigger one global shortcut to capture
+your screen, run a custom prompt via local OCR or AI Vision, and stream the answer straight into a
+floating glassmorphic overlay — without switching windows or copy-pasting.
 
-![Chat](docs/screenshots/chat.png)
+Conversations, custom prompts, and standing instructions are stored locally. Works with OpenAI,
+OpenRouter, Groq, Google Gemini, DeepSeek, Mistral, local Ollama, or any OpenAI-compatible
+endpoint.
 
 ## What it does
 
-- **Chat** with a general-purpose assistant: questions, explanations, code, writing, planning
-  and follow-ups. Responses stream in, render Markdown and code blocks, and can be stopped.
-- **Attach documents**: add a PDF, DOCX, TXT, Markdown or code file and ask about it. Text is
-  extracted on this device, shown as a chip, and included as untrusted context for follow-ups.
-- **Read the screen**: a floating overlay captures a region, OCRs it locally, sends the question,
-  and streams the answer back into the panel. It stays on top and can be resized.
-- **Keep conversations**: create, rename, reopen and delete chats. Each conversation keeps its
-  own context, and history is stored locally.
-- **Generate** a multiple-choice / true-false quiz from any topic, with a chosen difficulty and
-  question count. Long topics and extra instructions are supported.
-- **Review before saving.** AI output is checked locally: malformed questions, missing answer
-  keys, duplicate prompts and broken options are dropped and reported, so a bad item cannot
-  break a quiz.
-- **Edit** the title, description, questions, options, answer keys and explanations. Reorder,
-  duplicate and delete questions.
-- **Take** the quiz one question at a time with progress, previous/next navigation and a
-  confirmation before submitting unanswered questions.
-- **Review results** with a score ring, correct/incorrect/skipped breakdown, time taken and the
-  explanation for every question.
-- **Keep history**: saved quizzes and completed attempts, stored in SQLite on this machine.
-- **Choose your provider**: OpenAI, OpenRouter, Groq, Google Gemini, DeepSeek, Mistral, local
-  Ollama, or a custom OpenAI-compatible endpoint. Each provider keeps its own API key, model and
-  base URL.
-- **Configure** generation defaults, fetch the provider's model list, and test the connection.
-
-| Generator | Editor |
-| --- | --- |
-| ![Generator](docs/screenshots/generator.png) | ![Editor](docs/screenshots/editor.png) |
-
-| Player | Results |
-| --- | --- |
-| ![Player](docs/screenshots/player.png) | ![Results](docs/screenshots/results.png) |
+- **Private floating overlay & standby pill**: stays always on top without appearing in Alt+Tab or
+  stealing focus. Collapses to a compact floating standby pill (`Esc` or `—`). On Windows 10/11,
+  uses `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE`) so only you see the overlay during
+  screen sharing or recordings (toggleable live from the overlay footer or Settings).
+- **One-shortcut screen capture**: press `Ctrl+Shift+Space` from any app to capture the full screen
+  (with a brief sweeping cyan scan beam) or `Ctrl+Shift+S` to drag-select a region. Toggle the
+  overlay anytime with `Ctrl+Shift+H`.
+- **Dual analysis engines**:
+  - **Local OCR** (default): fast on-device RapidOCR text extraction — screenshots stay local and
+    work with every text model.
+  - **AI Vision**: sends an in-memory JPEG frame directly to multimodal models (GPT-4o, Gemini,
+    Claude, etc.) for math formulas, charts, diagrams, and UI errors.
+- **Custom prompts & standing instructions**: bind global keyboard shortcuts to reusable prompts
+  (`Solve what's on my screen`, `Explain this simply`, `Fix this error or code`, `Summarize key
+  points`, plus your own) and save standing rules that ride along automatically with every capture.
+- **Follow-up chat everywhere**: ask follow-up questions directly inside the floating overlay or in
+  the main Chat workspace, sharing the same conversation context. Supports Markdown, code blocks,
+  streaming stop/retry, and local document attachments (PDF, DOCX, TXT, Markdown, code files).
+- **Library**: review any previously saved question sets and scores stored locally on this device.
+- **Multi-provider support**: OpenAI, OpenRouter, Groq, Google Gemini, DeepSeek, Mistral, local
+  Ollama, or any custom `/chat/completions` endpoint. Each provider stores its own API key, model,
+  and base URL.
 
 ## Requirements
 
-- Windows 10/11 (the app also runs on macOS/Linux, where the credential store falls back to
-  `keyring`'s platform backend)
+- Windows 10/11 (global hotkeys and capture exclusion use documented Win32 APIs; core chat/overlay
+  also runs on macOS/Linux)
 - Python 3.10+
 - An API key for one supported provider, or a local Ollama install
-- Screen reading uses the bundled RapidOCR + ONNX Runtime packages (installed from
-  `requirements.txt`); the first capture takes a few extra seconds while the model loads
+- Bundled RapidOCR + ONNX Runtime packages (`requirements.txt`) for local OCR mode
 
 ## Setup
 
 ```powershell
-cd quizai
+cd helpagent
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -63,15 +53,13 @@ python main.py
 
 ## First run
 
-1. Open **Settings** and choose an **AI provider**.
-2. Paste that provider's API key and choose **Save key**. Ollama needs no key.
-3. Pick a model. **Load models** asks the provider for its current list, or you can type any
-   model name.
-4. Choose **Test connection**, then open **Chat** or **Create quiz**.
-
-Keys are stored one per provider, so switching providers never loses the other keys. The
-`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`,
-`MISTRAL_API_KEY` and `QUIZAI_API_KEY` (custom) environment variables override stored keys.
+1. Open **Settings** (`Ctrl+4`) and choose an **AI provider**.
+2. Paste that provider's API key and choose **Save key** (Ollama needs no key).
+3. Pick a model or click **Load models**, then click **Test connection**.
+4. Configure your preferred capture mode (**Instant full screen** or **Drag region**), analysis
+   engine (**Local OCR** or **AI Vision**), and global shortcuts.
+5. Open **Prompts** (`Ctrl+2`) to customize prompt shortcuts and standing instructions, then press
+   `Ctrl+Shift+Space` or click **Launch overlay**.
 
 ### Supported providers
 
@@ -84,105 +72,33 @@ Keys are stored one per provider, so switching providers never loses the other k
 | DeepSeek | `api.deepseek.com/v1` | `DEEPSEEK_API_KEY` |
 | Mistral | `api.mistral.ai/v1` | `MISTRAL_API_KEY` |
 | Ollama (local) | `localhost:11434/v1` | no key |
-| Custom endpoint | any `/chat/completions` service | `QUIZAI_API_KEY` (optional) |
+| Custom endpoint | any `/chat/completions` service | `HELPAGENT_API_KEY` (optional) |
 
-The custom preset works with LM Studio, vLLM, gateways and self-hosted models: set the base URL
-and model, and leave the key empty if the endpoint allows unauthenticated requests.
+## Keyboard shortcuts
 
-![Settings](docs/screenshots/settings.png)
+- **Global (Windows)**:
+  - `Ctrl+Shift+Space` — Capture screen with active prompt
+  - `Ctrl+Shift+S` — Drag-select a screen region
+  - `Ctrl+Shift+H` — Show or hide floating overlay
+  - `Ctrl+Shift+E` / `Ctrl+Shift+D` / `Ctrl+Shift+U` — Default Explain / Fix error / Summarize prompts
+- **In-app**:
+  - `Ctrl+1` Chat · `Ctrl+2` Prompts · `Ctrl+3` Library · `Ctrl+4` Settings
+  - `Ctrl+Shift+N` New chat · `Ctrl+Shift+W` Hide to system tray · `Ctrl+S` Save edits · `Esc` Collapse overlay to standby pill
+  - In chat: `Enter` sends, `Shift+Enter` adds a new line
+- **System tray**:
+  - Clicking **×** hides HelpAgent to the system tray by default (configurable in **Settings**, alongside optional hide-on-minimize). You can also click the tray icon button in the top bar or press `Ctrl+Shift+W`.
+  - Launch directly into the tray with `python main.py --tray` (or `HelpAgent.exe --tray`).
+  - Left-click the tray icon to restore the window, middle-click to toggle the overlay, or right-click for quick actions and **Quit HelpAgent**.
 
-## Using it
+## Privacy & storage
 
-- **Chat** — ask anything. Responses stream in; **Stop** keeps the partial answer. Copy a whole
-  message or a code block. Use **Attach** for a PDF, DOCX, TXT, Markdown or code file (up to
-  three files, 10 MB each, 20,000 characters per file), then ask about it. The extracted text is
-  stored with the message, so follow-up questions still see the document. Use **New chat**
-  (`Ctrl+Shift+N`) for a clean context; rename or delete conversations from the list
-  (right-click for the same actions).
-- **Read the screen** — click **Screen** (or `Ctrl+Shift+S`) to open a floating, always-on-top
-  reader. Press **Capture** and drag a rectangle over the question. The reader hides itself while
-  you select a region and returns afterwards. The reader and region selector are non-activating
-  tool windows: they stay above other apps without stealing focus or appearing in Alt+Tab.
-  Right-click cancels a region selection. The recognized
-  question is sent to the current chat automatically, and the answer streams into the **Answer**
-  area below the question. Press **Stop** while it is answering to keep a partial reply. The reader stays
-  open for the next question. If a reply is still streaming, no API key is set, or attachments
-  are pending, the text stays in the reader with a status explaining why; clear the blocker, then
-  press **Send to chat**. **Copy** copies the question or answer; **Use all recognized text**
-  keeps the surrounding page text. The question box is read-only by default; press **Edit text**
-  to take keyboard focus and correct it (this intentionally switches focus to the overlay).
-  Drag the bottom-right corner to resize the panel, and drag the
-  divider to give the question or answer more room. `—` collapses the reader to a bar, `↑`
-  restores it, `×` hides it (reopen from Chat).
-- **Create quiz** — type a topic (and optional instructions), pick question count, difficulty
-  and types, then generate. Generation runs in the background; the window stays responsive and
-  the request can be cancelled.
-- **Editor** — the generated draft opens unsaved. Fix anything, then **Save quiz** (or `Ctrl+S`).
-  Leaving with unsaved changes prompts to save, discard or cancel.
-- **History** — select a quiz to edit or take it. Select an attempt to reopen its results.
-  Deleting a quiz also deletes its attempts (you are warned first).
-- **Keyboard**: `Ctrl+1` Chat, `Ctrl+2` Dashboard, `Ctrl+3` Create quiz, `Ctrl+4` History,
-  `Ctrl+5` Settings, `Ctrl+N` new quiz, `Ctrl+Shift+N` new chat, `Ctrl+Shift+S` read screen,
-  `Ctrl+S` save, `Alt+←/→` previous/next question. In chat, `Enter` sends and `Shift+Enter`
-  adds a line.
-
-![Screen capture](docs/screenshots/screen.png)
-
-## How it works
-
-- Chat keeps each conversation isolated. The request contains a system prompt plus recent
-  complete messages, capped at an estimated 12,000 tokens; stopped and failed replies are kept
-  for review but excluded from future context. Responses stream over SSE and fall back to one
-  non-streaming request if a provider rejects streaming.
-- Attachments are extracted locally: pypdf for PDFs, the DOCX XML for Word files, and
-  UTF-8/UTF-16/CP1252 for text. Text is capped at 20,000 characters per file and 40,000 per
-  message, wrapped as untrusted reference data, and stored with the message so later turns can
-  still use it. The original file is never copied or uploaded.
-- Screen reading is user-initiated: the selected region is OCR'd locally with RapidOCR, a line
-  heuristic picks the question block, and the temporary image is deleted. The detected question
-  is sent to the current chat automatically and the streamed reply is mirrored into the overlay;
-  the reader stays open until minimized or hidden and can be resized.
-- AI quiz responses are requested as JSON objects and validated with Pydantic, then normalised
-  into a domain draft. Invalid questions are skipped with a reason; a quiz with no usable
-  questions fails with an actionable error.
-- JSON mode is used where the provider supports it. If a provider rejects `response_format`,
-  the client retries once without it and relies on the prompt plus a tolerant JSON parser.
-- Scoring is deterministic and local. One correct option per question; unanswered and
-  incorrect answers score zero.
-- Attempts store a frozen snapshot of each question, the chosen answer and the correct answer,
-  so old reviews stay accurate after a quiz is edited or a question is removed.
-- Transient AI failures (timeouts, rate limits, 5xx) are retried with bounded backoff. Auth
-  errors are not retried and explain how to fix the key.
-
-### Project layout
-
-```
-quizai/
-  main.py                 app entry point
-  app/
-    ai/                   provider presets, prompts, HTTP client, output validator
-    chat/                 conversation context, document extraction and persistence
-    core/                 config, logging, secrets, settings, wiring, errors
-    database/             SQLAlchemy models, engine, repositories
-    quiz/                 drafts, validation, scoring
-    ui/                   theme, widgets, dialogs, main window, pages
-    workers/              QThread task wrapper
-  assets/                 chevron icons, app icon
-  tests/                  chat, scoring, validation, repository, AI, UI smoke tests
-```
-
-## Privacy
-
-- Quizzes, questions, attempts, conversations and messages live in
-  `%LOCALAPPDATA%\QuizAI\quizai.db`.
-- The API key for each provider lives in the OS credential store (Windows Credential Manager).
-  Keys are never written to the database or logs; log output redacts `sk-...` patterns.
-- When generating a quiz or chatting, the text you type and the relevant conversation context
-  are sent to the active AI provider. Attached documents are read on this device; their extracted
-  text is stored in the local database and sent with your question. The original file is not
-  uploaded. Screen captures are OCR'd on this device and deleted; the recognized text is added to
-  the chat and sent to the provider automatically. Nothing else leaves the machine. Scoring
-  happens locally.
+- Local SQLite database: `%LOCALAPPDATA%\HelpAgent\helpagent.db` (if upgrading from an older
+  `QuizAI` install, the existing database and saved credential-store keys are carried over
+  automatically).
+- Provider API keys are stored in the OS credential store (Windows Credential Manager), never in
+  the database or logs; logs redact `sk-...` tokens.
+- In **Local OCR** mode, captures are OCR'd on device and discarded immediately. In **AI Vision**
+  mode, the single captured frame is sent to your configured provider and never persisted to disk.
 
 ## Testing
 
@@ -192,38 +108,10 @@ python -m pytest
 python -m ruff check .
 ```
 
-The UI tests run with Qt's offscreen platform, so no display is needed.
-
 ## Packaging (optional)
 
 ```powershell
 pip install pyinstaller
-pyinstaller quizai.spec
-.\dist\QuizAI.exe
+pyinstaller helpagent.spec
+.\dist\HelpAgent.exe
 ```
-
-`quizai.spec` produces a single-file portable executable and bundles the `assets` folder,
-keyring backends, RapidOCR models, and only the CPU onnxruntime runtime. The custom
-`hooks/hook-onnxruntime.py` keeps the unused CUDA/TensorRT providers out of the bundle. The
-database is still created per user under `%LOCALAPPDATA%`. For the smallest build, put UPX
-on `PATH` first; the spec compresses bundled binaries with it automatically.
-
-## Limitations
-
-- Chat covers the P0/P1 core: streaming, stop, Markdown, copy, history, retry of failed or
-  stopped replies, and document attachments. Web search, regenerate, edit-and-resend, export
-  and configurable system instructions are not included.
-- Scanned PDFs and images are not OCR'd; attach a PDF with selectable text or paste the text.
-- Screen reading works best on clear, high-contrast text and captures one region per click. Each
-  successful capture is sent to the current chat automatically, so recapture only when you want
-  to ask a new question. The reader stays above other windows until minimized or hidden; it does
-  not monitor the screen continuously.
-- One correct answer per question; no multi-select or free-text questions yet.
-- Anthropic's native Messages API is not implemented directly. Use OpenRouter (which offers
-  Claude models) or a compatible gateway as a custom endpoint.
-- Model lists and endpoints are presets and can go stale; **Load models** or a custom model
-  name keeps you current.
-- The schema is created on first run but there are no migrations yet — a future schema change
-  would need one.
-- The interface is English-only.
-- Attempts in progress are not resumed if the app closes mid-quiz.

@@ -69,7 +69,7 @@ def _tuned_config_path() -> str:
     config["Det"]["limit_side_len"] = _FAST_DET_LIMIT
     config["Det"]["limit_type"] = "min"
 
-    handle, path = tempfile.mkstemp(prefix="quizai-ocr-", suffix=".yaml")
+    handle, path = tempfile.mkstemp(prefix="helpagent-ocr-", suffix=".yaml")
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         yaml.safe_dump(config, stream, sort_keys=False)
     return path

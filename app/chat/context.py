@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from app.database.models import Message
 
 DEFAULT_SYSTEM_PROMPT = """You are a knowledgeable, helpful general-purpose assistant.
@@ -23,7 +25,12 @@ def estimate_tokens(text: str) -> int:
     return max(1, len(text or "") // 4)
 
 
-def build_chat_messages(conversation, history: list[Message]) -> list[dict[str, str]]:
+def build_chat_messages(
+    conversation,
+    history: list[Message],
+    *,
+    pending_image_url: str = "",
+) -> list[dict[str, Any]]:
     """System prompt plus as much recent, complete history as fits the budget."""
     system_prompt = (conversation.system_instruction or "").strip() or DEFAULT_SYSTEM_PROMPT
 
@@ -54,9 +61,26 @@ def build_chat_messages(conversation, history: list[Message]) -> list[dict[str, 
     while kept and kept[0].role != "user":
         kept.pop(0)
 
-    return [{"role": "system", "content": system_prompt}] + [
-        {"role": message.role, "content": effective_text(message)} for message in kept
-    ]
+    payload: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+    for index, message in enumerate(kept):
+        text = effective_text(message)
+        if (
+            pending_image_url
+            and index == len(kept) - 1
+            and message.role == "user"
+        ):
+            payload.append(
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": text},
+                        {"type": "image_url", "image_url": {"url": pending_image_url}},
+                    ],
+                }
+            )
+        else:
+            payload.append({"role": message.role, "content": text})
+    return payload
 
 
 def conversation_title(text: str, limit: int = 60) -> str:

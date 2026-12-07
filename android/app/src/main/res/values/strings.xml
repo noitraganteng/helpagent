@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HelpAgent</string>
+    <string name="qs_tile_label">HelpAgent Scan</string>
+    <string name="notif_channel_name">HelpAgent Overlay</string>
+    <string name="notif_channel_desc">Keeps the private floating AI overlay and screen capture trigger active.</string>
+</resources>

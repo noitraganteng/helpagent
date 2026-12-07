@@ -1,14 +1,16 @@
-"""Reusable widgets: cards, headers, stat tiles, badges, alerts, rows."""
+"""Reusable widgets: cards, headers, icon tiles, keycaps, badges, loaders, rows."""
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable
 
-from PySide6.QtCore import QEasingCurve, QRectF, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -17,17 +19,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.ui.theme import COLORS
+from app.core.prompts_store import shortcut_tokens
+from app.ui.animations import animations_active, install_card_hover, install_hover_glow
+from app.ui.theme import COLORS, glyph_pixmap, resolved_fonts
 
 TONES = {"accent", "neutral", "success", "danger", "warning", "dark"}
 
 
 def clear_layout(layout) -> None:
-    """Remove and delete every child widget/layout from a layout.
-
-    The widget is unparented immediately so it stops painting before Qt's
-    deferred delete runs.
-    """
+    """Remove and delete every child widget/layout from a layout immediately."""
     while layout.count():
         item = layout.takeAt(0)
         widget = item.widget()
@@ -39,6 +39,204 @@ def clear_layout(layout) -> None:
         if child is not None:
             clear_layout(child)
             child.deleteLater()
+
+
+def apply_accent_glow(
+    widget: QWidget,
+    *,
+    color: str = "#3B82F6",
+    blur: float = 20.0,
+    alpha: int = 86,
+) -> QGraphicsDropShadowEffect:
+    """Apply an interactive electric-blue ambient glow that blooms on hover."""
+    return install_hover_glow(
+        widget,
+        color=color,
+        base_blur=blur,
+        hover_blur=blur + 14.0,
+        base_alpha=alpha,
+        hover_alpha=min(220, alpha + 72),
+    )
+
+
+class KeyCap(QLabel):
+    """Monospace keyboard keycap badge (e.g. Ctrl / Shift / Space)."""
+
+    def __init__(self, text: str, *, accent: bool = False, parent: QWidget | None = None):
+        super().__init__(text, parent)
+        self.setObjectName("keyCap")
+        self.setProperty("accent", "true" if accent else "false")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setMinimumHeight(22)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+
+
+def build_shortcut_row(shortcut: str, *, accent_first: bool = False) -> QWidget:
+    """Render a shortcut like 'Ctrl+Shift+Space' as crisp adjacent keycaps."""
+    container = QWidget()
+    container.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+    layout = QHBoxLayout(container)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(4)
+    tokens = shortcut_tokens(shortcut)
+    for index, token in enumerate(tokens):
+        layout.addWidget(KeyCap(token, accent=accent_first and index == 0))
+    return container
+
+
+class IconTile(QFrame):
+    """ScreenHelp-style rounded-lg blue glass icon tile (default 40x40)."""
+
+    def __init__(
+        self,
+        kind: str,
+        *,
+        size: int = 40,
+        icon_size: int = 19,
+        tone: str = "accent",
+        parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        self.setObjectName("iconTile")
+        if tone != "accent":
+            self.setProperty("tone", tone)
+        self.setFixedSize(size, size)
+        color = {
+            "cyan": COLORS["cyan"],
+            "success": COLORS["success"],
+        }.get(tone, COLORS["accent_text"])
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        label = QLabel()
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setPixmap(glyph_pixmap(kind, color=color, size=icon_size, stroke=1.75))
+        label.setStyleSheet("background: transparent;")
+        layout.addWidget(label)
+
+
+class PulsingDot(QWidget):
+    """Live emerald/amber status dot with soft breathing halo."""
+
+    def __init__(
+        self,
+        color: str = COLORS["success"],
+        size: int = 12,
+        parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        self._color = QColor(color)
+        self._phase = 0.0
+        self.setFixedSize(size, size)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._timer = QTimer(self)
+        self._timer.setInterval(40)
+        self._timer.timeout.connect(self._tick)
+
+    def set_color(self, color: str) -> None:
+        self._color = QColor(color)
+        self.update()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)
+        if animations_active() and not self._timer.isActive():
+            self._timer.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().hideEvent(event)
+        self._timer.stop()
+
+    def _tick(self) -> None:
+        if not animations_active():
+            self._timer.stop()
+            return
+        self._phase = (self._phase + 0.11) % (math.pi * 2)
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        cx, cy = self.width() / 2.0, self.height() / 2.0
+        pulse = 0.5 + 0.5 * math.sin(self._phase)
+        halo = QColor(self._color)
+        halo.setAlpha(int(28 + 62 * pulse))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(halo)
+        core_r = min(self.width(), self.height()) * 0.27
+        painter.drawEllipse(QPointF(cx, cy), core_r + 1.8 + 1.1 * pulse, core_r + 1.8 + 1.1 * pulse)
+        painter.setBrush(self._color)
+        painter.drawEllipse(QPointF(cx, cy), core_r, core_r)
+        painter.end()
+
+
+class _ThreeDots(QWidget):
+    """3 blue-to-cyan animated pulsing dots modeled on ScreenHelp's loader."""
+
+    DOT_COLORS = ("#3B82F6", "#4BA8FA", "#38CFFF")
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._phase = 0.0
+        self.setFixedSize(36, 14)
+        self._timer = QTimer(self)
+        self._timer.setInterval(36)
+        self._timer.timeout.connect(self._tick)
+
+    def start(self) -> None:
+        if animations_active() and not self._timer.isActive():
+            self._timer.start()
+        self.update()
+
+    def stop(self) -> None:
+        self._timer.stop()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)
+        self.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().hideEvent(event)
+        self.stop()
+
+    def _tick(self) -> None:
+        if not animations_active():
+            self._timer.stop()
+            return
+        self._phase = (self._phase + 0.19) % (math.pi * 2)
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        cy = self.height() / 2.0
+        for idx, hex_color in enumerate(self.DOT_COLORS):
+            wave = 0.5 + 0.5 * math.sin(self._phase - idx * 0.95)
+            color = QColor(hex_color)
+            color.setAlpha(int(65 + 190 * wave))
+            radius = 2.4 + 1.2 * wave
+            painter.setBrush(color)
+            painter.drawEllipse(QPointF(6.0 + idx * 12.0, cy), radius, radius)
+        painter.end()
+
+
+class ThinkingDots(QWidget):
+    """Inline 3-dot blue/cyan pulse loader paired with monospace status text."""
+
+    def __init__(self, text: str = "reading your screen..", parent: QWidget | None = None):
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        self.dots = _ThreeDots()
+        layout.addWidget(self.dots, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.label = QLabel(text)
+        self.label.setObjectName("monoMeta")
+        self.label.setStyleSheet(f"color: {COLORS['text_muted']}; font-size: 12px;")
+        layout.addWidget(self.label, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addStretch(1)
+
+    def set_text(self, text: str) -> None:
+        self.label.setText(text)
 
 
 class Card(QFrame):
@@ -64,7 +262,7 @@ class PageHeader(QWidget):
         layout.setSpacing(16)
 
         text_column = QVBoxLayout()
-        text_column.setSpacing(3)
+        text_column.setSpacing(4)
         if eyebrow:
             self.eyebrow_label = QLabel(eyebrow.upper())
             self.eyebrow_label.setObjectName("eyebrow")
@@ -93,12 +291,24 @@ class PageHeader(QWidget):
 
 
 class StatCard(QFrame):
-    def __init__(self, label: str, value: str, hint: str = "", parent: QWidget | None = None):
+    def __init__(
+        self,
+        label: str,
+        value: str,
+        hint: str = "",
+        *,
+        icon_kind: str = "",
+        parent: QWidget | None = None,
+    ):
         super().__init__(parent)
         self.setObjectName("statCard")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 18, 20, 18)
-        layout.setSpacing(4)
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(18, 16, 18, 16)
+        outer.setSpacing(14)
+
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
         self.value_label = QLabel(value)
         self.value_label.setObjectName("statValue")
         self.label_label = QLabel(label)
@@ -109,9 +319,15 @@ class StatCard(QFrame):
         layout.addWidget(self.value_label)
         layout.addWidget(self.label_label)
         layout.addWidget(self.hint_label)
+        outer.addLayout(layout, 1)
+
+        if icon_kind:
+            outer.addWidget(IconTile(icon_kind, size=38, icon_size=18), 0, Qt.AlignmentFlag.AlignTop)
+
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setMinimumHeight(96)
+        self.setMinimumHeight(94)
         self._value_animation = None
+        install_card_hover(self, radius=16.0)
 
     def set_value(self, value: str) -> None:
         text = str(value)
@@ -122,14 +338,16 @@ class StatCard(QFrame):
 
         target = int(match.group(1))
         suffix = match.group(2)
-        if not self.isVisible():
+        if not self.isVisible() or not animations_active():
+            if self._value_animation is not None:
+                self._value_animation.stop()
             self.value_label.setText(text)
             return
 
         if self._value_animation is not None:
             self._value_animation.stop()
         animation = QVariantAnimation(self)
-        animation.setDuration(650)
+        animation.setDuration(420)
         animation.setStartValue(0)
         animation.setEndValue(target)
         animation.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -191,6 +409,7 @@ class Alert(QFrame):
         layout.addWidget(self.text_label, 1)
         self.action_button = QPushButton("")
         self.action_button.setObjectName("linkButton")
+        self.action_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.action_button.setVisible(False)
         layout.addWidget(self.action_button, 0, Qt.AlignmentFlag.AlignTop)
         self._tone = "info"
@@ -236,15 +455,15 @@ class EmptyState(QWidget):
         parent: QWidget | None = None,
     ):
         super().__init__(parent)
-        self.setMinimumHeight(300)
+        self.setMinimumHeight(260)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 30, 12, 30)
-        layout.setSpacing(12)
+        layout.setContentsMargins(12, 26, 12, 26)
+        layout.setSpacing(11)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         glyph_frame = QFrame()
         glyph_frame.setObjectName("emptyCircle")
-        glyph_frame.setFixedSize(72, 72)
+        glyph_frame.setFixedSize(60, 60)
         glyph_layout = QVBoxLayout(glyph_frame)
         glyph_layout.setContentsMargins(0, 0, 0, 0)
         glyph_label = QLabel(glyph)
@@ -262,7 +481,7 @@ class EmptyState(QWidget):
         message_label.setObjectName("muted")
         message_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         message_label.setWordWrap(True)
-        message_label.setMaximumWidth(460)
+        message_label.setMaximumWidth(440)
         layout.addWidget(message_label, 0, Qt.AlignmentFlag.AlignCenter)
 
         if action_text and action:
@@ -270,7 +489,7 @@ class EmptyState(QWidget):
             button = QPushButton(action_text)
             button.setObjectName("primaryButton")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setMinimumWidth(180)
+            button.setMinimumWidth(176)
             button.clicked.connect(lambda: action())
             layout.addWidget(button, 0, Qt.AlignmentFlag.AlignCenter)
 
@@ -325,7 +544,9 @@ class ListRow(QFrame):
         super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt API
-        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(
+            event.position().toPoint()
+        ):
             self.clicked.emit()
         super().mouseReleaseEvent(event)
 
@@ -353,7 +574,7 @@ class ScoreRing(QWidget):
         self._percentage = max(0, min(100, int(value)))
         self.update()
 
-    def animate_to(self, value: int, duration: int = 800) -> None:
+    def animate_to(self, value: int, duration: int = 750) -> None:
         target = max(0, min(100, int(value)))
         if self._ring_animation is not None:
             self._ring_animation.stop()
@@ -376,13 +597,13 @@ class ScoreRing(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         side = min(self.width(), self.height())
         rect = QRectF(
-            (self.width() - side) / 2 + 9,
-            (self.height() - side) / 2 + 9,
-            side - 18,
-            side - 18,
+            (self.width() - side) / 2 + 10,
+            (self.height() - side) / 2 + 10,
+            side - 20,
+            side - 20,
         )
 
-        track = QPen(QColor(COLORS["border"]), 13)
+        track = QPen(QColor(COLORS["border"]), 12)
         track.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(track)
         painter.drawArc(rect, 0, 360 * 16)
@@ -396,22 +617,40 @@ class ScoreRing(QWidget):
         else:
             color = COLORS["danger"]
 
-        progress = QPen(QColor(color), 13)
-        progress.setCapStyle(Qt.PenCapStyle.RoundCap)
-        painter.setPen(progress)
+        glow_pen = QPen(QColor(color), 18)
+        glow_color = QColor(color)
+        glow_color.setAlpha(42)
+        glow_pen.setColor(glow_color)
+        glow_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(glow_pen)
         span = int(-360 * 16 * self._percentage / 100)
         painter.drawArc(rect, 90 * 16, span)
 
+        progress = QPen(QColor(color), 12)
+        progress.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(progress)
+        painter.drawArc(rect, 90 * 16, span)
+
+        fonts = resolved_fonts()
         painter.setPen(QColor(COLORS["text"]))
-        font = QFont("Segoe UI", 30)
+        font = QFont(fonts["font_display"], 29)
         font.setBold(True)
         painter.setFont(font)
-        painter.drawText(rect.adjusted(0, -6, 0, -6), Qt.AlignmentFlag.AlignCenter, f"{self._percentage}%")
+        painter.drawText(
+            rect.adjusted(0, -7, 0, -7),
+            Qt.AlignmentFlag.AlignCenter,
+            f"{self._percentage}%",
+        )
 
-        painter.setPen(QColor(COLORS["text_muted"]))
-        small = QFont("Segoe UI", 9)
+        painter.setPen(QColor(COLORS["text_faint"]))
+        small = QFont(fonts["font_mono"], 8)
+        small.setBold(True)
         painter.setFont(small)
-        painter.drawText(rect.adjusted(0, 44, 0, 44), Qt.AlignmentFlag.AlignCenter, "score")
+        painter.drawText(
+            rect.adjusted(0, 44, 0, 44),
+            Qt.AlignmentFlag.AlignCenter,
+            "SCORE",
+        )
 
 
 def field_label(text: str) -> QLabel:

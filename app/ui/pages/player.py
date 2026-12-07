@@ -22,6 +22,7 @@ from app.core.errors import QuizAIError
 from app.database.models import utcnow
 from app.quiz.scoring import grade_quiz
 from app.ui import dialogs
+from app.ui.animations import animate_progress, fade_in
 from app.ui.widgets import Badge, Card, clear_layout, divider
 from app.utils.formatting import truncate
 
@@ -46,7 +47,7 @@ class PlayerPage(QWidget):
 
         top = QWidget()
         top_layout = QVBoxLayout(top)
-        top_layout.setContentsMargins(32, 20, 32, 12)
+        top_layout.setContentsMargins(36, 20, 36, 12)
         top_layout.setSpacing(10)
 
         top_row = QHBoxLayout()
@@ -63,8 +64,8 @@ class PlayerPage(QWidget):
         top_row.addWidget(self.title_label, 1)
 
         self.progress_label = QLabel("")
-        self.progress_label.setObjectName("meta")
-        top_row.addWidget(self.progress_label, 0, Qt.AlignmentFlag.AlignTop)
+        self.progress_label.setObjectName("monoMeta")
+        top_row.addWidget(self.progress_label, 0, Qt.AlignmentFlag.AlignVCenter)
         top_layout.addLayout(top_row)
 
         self.progress_bar = QProgressBar()
@@ -176,16 +177,23 @@ class PlayerPage(QWidget):
         question = questions[self._index]
 
         self.progress_label.setText(f"{self._index + 1} / {len(questions)}")
-        self.progress_bar.setValue(round((self._index + 1) * 100 / len(questions)))
-        self.number_badge.setText(f"Question {self._index + 1} of {len(questions)}")
+        animate_progress(
+            self.progress_bar, round((self._index + 1) * 100 / len(questions))
+        )
+        self.number_badge.setText(f"QUESTION {self._index + 1} OF {len(questions)}")
         self.type_badge.setText(TYPE_LABELS.get(question.type, "Question"))
         self.prompt_label.setText(question.prompt)
+        if self.isVisible():
+            fade_in(self.prompt_label, duration=170, start=0.28)
+            fade_in(self.options_host, duration=200, start=0.22)
 
         clear_layout(self.options_layout)
         self._option_group = QButtonGroup(self)
         selected = self._answers.get(question.id)
-        for option in question.options:
-            radio = QRadioButton(truncate(option.text, 400))
+        letters = "ABCDEFGH"
+        for idx, option in enumerate(question.options):
+            prefix = f"{letters[idx]}    " if idx < len(letters) else ""
+            radio = QRadioButton(f"{prefix}{truncate(option.text, 400)}")
             radio.setObjectName("optionRadio")
             radio.setCursor(Qt.CursorShape.PointingHandCursor)
             radio.setChecked(option.id == selected)

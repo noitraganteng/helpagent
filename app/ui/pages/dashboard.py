@@ -1,9 +1,10 @@
-"""Dashboard: library statistics, recent quizzes and recent attempts."""
+"""Library overview: saved items, statistics, and companion quick launch."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -13,24 +14,27 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.context import AppContext
-from app.ui.theme import COLORS
+from app.ui.animations import install_card_hover, stagger_fade_in
+from app.ui.theme import COLORS, tinted_icon
 from app.ui.widgets import (
     Alert,
     Card,
     EmptyState,
+    IconTile,
     ListRow,
     PageHeader,
     StatCard,
+    build_shortcut_row,
     clear_layout,
 )
 from app.utils.formatting import relative_time
 
 
 class DashboardPage(QWidget):
-    create_requested = Signal()
-    history_requested = Signal()
     settings_requested = Signal()
+    launch_overlay_requested = Signal()
     open_quiz_requested = Signal(int)
+    take_quiz_requested = Signal(int)
     open_attempt_requested = Signal(int)
 
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
@@ -46,34 +50,64 @@ class DashboardPage(QWidget):
 
         content = QWidget()
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(32, 28, 32, 32)
+        layout.setContentsMargins(36, 28, 36, 36)
         layout.setSpacing(18)
         scroll.setWidget(content)
 
         header = PageHeader(
             "Your library",
-            "Create a quiz from any topic, or revisit a saved one.",
-            eyebrow="Workspace",
+            "Overview of your locally stored workspace, saved sets, and scores.",
+            eyebrow="LIBRARY",
         )
-        history_button = QPushButton("History")
-        history_button.clicked.connect(self.history_requested.emit)
-        create_button = QPushButton("Create quiz")
-        create_button.setObjectName("primaryButton")
-        create_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        create_button.clicked.connect(self.create_requested.emit)
-        header.add_action(history_button)
-        header.add_action(create_button)
+        overlay_button = QPushButton("Open overlay")
+        overlay_button.setObjectName("primaryButton")
+        overlay_button.setIcon(tinted_icon("eye", "#FFFFFF", 14))
+        overlay_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        overlay_button.clicked.connect(self.launch_overlay_requested.emit)
+        header.add_action(overlay_button)
         layout.addWidget(header)
 
         self.banner = Alert()
         layout.addWidget(self.banner)
 
+        # Compact ScreenHelp companion launch strip.
+        companion_banner = QFrame()
+        companion_banner.setObjectName("heroBanner")
+        cb = QHBoxLayout(companion_banner)
+        cb.setContentsMargins(20, 14, 20, 14)
+        cb.setSpacing(14)
+        cb.addWidget(IconTile("eye", size=40, icon_size=19, tone="cyan"))
+        cb_text = QVBoxLayout()
+        cb_text.setSpacing(2)
+        cb_title = QLabel("Live screen help on demand")
+        cb_title.setObjectName("h3")
+        cb_sub = QLabel(
+            "Trigger HelpAgent from any app to capture your screen and stream answers privately."
+        )
+        cb_sub.setObjectName("muted")
+        cb_sub.setWordWrap(True)
+        cb_text.addWidget(cb_title)
+        cb_text.addWidget(cb_sub)
+        cb.addLayout(cb_text, 1)
+        self.banner_shortcut_host = QHBoxLayout()
+        self.banner_shortcut_host.setSpacing(4)
+        cb.addLayout(self.banner_shortcut_host)
+        launch_btn = QPushButton("Launch")
+        launch_btn.setObjectName("secondaryHeroBtn")
+        launch_btn.setIcon(tinted_icon("eye", COLORS["cyan"], 14))
+        launch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        launch_btn.clicked.connect(self.launch_overlay_requested.emit)
+        cb.addWidget(launch_btn)
+        self.companion_banner = companion_banner
+        install_card_hover(companion_banner, color="#38CFFF", radius=18.0)
+        layout.addWidget(companion_banner)
+
         stats_row = QHBoxLayout()
         stats_row.setSpacing(14)
-        self.quizzes_stat = StatCard("Quizzes", "0")
-        self.questions_stat = StatCard("Questions", "0")
-        self.attempts_stat = StatCard("Attempts", "0")
-        self.average_stat = StatCard("Average score", "—")
+        self.quizzes_stat = StatCard("Saved sets", "0", icon_kind="dashboard")
+        self.questions_stat = StatCard("Questions", "0", icon_kind="list")
+        self.attempts_stat = StatCard("Attempts", "0", icon_kind="history")
+        self.average_stat = StatCard("Average score", "—", icon_kind="spark")
         for card in (
             self.quizzes_stat,
             self.questions_stat,
@@ -86,17 +120,37 @@ class DashboardPage(QWidget):
         columns = QHBoxLayout()
         columns.setSpacing(18)
 
-        self.recent_quizzes = self._build_section("Recent quizzes", "View all", self.history_requested.emit)
-        self.recent_attempts = self._build_section("Recent attempts", "", lambda: None)
+        self.recent_quizzes = self._build_section("Saved sets")
+        self.recent_attempts = self._build_section("Recent attempts")
         columns.addWidget(self.recent_quizzes[0], 3)
         columns.addWidget(self.recent_attempts[0], 2)
         layout.addLayout(columns)
 
         layout.addStretch(1)
+        self._initialized = False
 
-        self.refresh()
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)
+        if not self._initialized:
+            self.refresh()
 
-    def _build_section(self, title: str, link_text: str, on_link) -> tuple[Card, QVBoxLayout]:
+    def play_entrance(self) -> None:
+        stagger_fade_in(
+            [
+                self.companion_banner,
+                self.quizzes_stat,
+                self.questions_stat,
+                self.attempts_stat,
+                self.average_stat,
+                self.recent_quizzes[0],
+                self.recent_attempts[0],
+            ],
+            step_ms=36,
+            duration=210,
+            start=0.1,
+        )
+
+    def _build_section(self, title: str) -> tuple[Card, QVBoxLayout]:
         card = Card()
         head = QHBoxLayout()
         head.setSpacing(8)
@@ -104,12 +158,6 @@ class DashboardPage(QWidget):
         title_label.setObjectName("h2")
         head.addWidget(title_label)
         head.addStretch(1)
-        if link_text:
-            link = QPushButton(link_text)
-            link.setObjectName("linkButton")
-            link.setCursor(Qt.CursorShape.PointingHandCursor)
-            link.clicked.connect(on_link)
-            head.addWidget(link)
         card.body.addLayout(head)
         listing = QVBoxLayout()
         listing.setSpacing(2)
@@ -120,6 +168,7 @@ class DashboardPage(QWidget):
     # ------------------------------------------------------------------ data
 
     def refresh(self) -> None:
+        self._initialized = True
         stats = self.ctx.attempts.stats()
         self.quizzes_stat.set_value(str(stats.quizzes))
         self.questions_stat.set_value(str(stats.questions))
@@ -133,15 +182,19 @@ class DashboardPage(QWidget):
         else:
             provider = self.ctx.provider()
             self.banner.show_message(
-                f"Add your {provider.label} API key to generate quizzes with AI.",
+                f"Add your {provider.label} API key in Settings to start using HelpAgent.",
                 "info",
                 "Open settings",
                 self.settings_requested.emit,
             )
 
         quizzes = self.ctx.quizzes.list_all()
-        self._fill_quizzes(quizzes[:5])
-        self._fill_attempts(self.ctx.attempts.list_recent(limit=5))
+        self._fill_quizzes(quizzes)
+        self._fill_attempts(self.ctx.attempts.list_recent(limit=10))
+        clear_layout(self.banner_shortcut_host)
+        hotkey = self.ctx.settings.get("hotkey_capture", "Ctrl+Shift+Space")
+        if hotkey:
+            self.banner_shortcut_host.addWidget(build_shortcut_row(hotkey))
 
     def _fill_quizzes(self, quizzes) -> None:
         listing = self.recent_quizzes[1]
@@ -149,21 +202,22 @@ class DashboardPage(QWidget):
         if not quizzes:
             listing.addWidget(
                 EmptyState(
-                    "+",
-                    "No quizzes yet",
-                    "Generate a quiz from any topic. Every question stays editable before you save it.",
-                    "Create your first quiz",
-                    self.create_requested.emit,
+                    "✦",
+                    "No saved sets",
+                    "Any previously saved question sets on this device will appear here.",
                 )
             )
             return
         for quiz in quizzes:
+            q_count = len(quiz.questions)
             meta = (
-                f"{len(quiz.questions)} questions · {quiz.difficulty.title()} · "
+                f"{q_count} question{'s' if q_count != 1 else ''} · {quiz.difficulty.title()} · "
                 f"{relative_time(quiz.updated_at)}"
             )
             row = ListRow(quiz.title, meta)
-            row.clicked.connect(lambda quiz_id=quiz.id: self.open_quiz_requested.emit(quiz_id))
+            row.clicked.connect(
+                lambda quiz_id=quiz.id: self.open_quiz_requested.emit(quiz_id)
+            )
             listing.addWidget(row)
 
     def _fill_attempts(self, attempts) -> None:
@@ -174,7 +228,7 @@ class DashboardPage(QWidget):
                 EmptyState(
                     "0",
                     "No attempts yet",
-                    "Take a saved quiz and your scores will show up here.",
+                    "Completed review scores saved on this device appear here.",
                 )
             )
             return
@@ -187,6 +241,8 @@ class DashboardPage(QWidget):
             color = COLORS["success"] if attempt.percentage >= 60 else COLORS["danger"]
             row.trailing_label.setStyleSheet(f"color: {color};")
             row.clicked.connect(
-                lambda attempt_id=attempt.id: self.open_attempt_requested.emit(attempt_id)
+                lambda attempt_id=attempt.id: self.open_attempt_requested.emit(
+                    attempt_id
+                )
             )
             listing.addWidget(row)
